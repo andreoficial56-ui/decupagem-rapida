@@ -1,6 +1,6 @@
 {
-  "version": "1.3.3",
+  "version": "1.3.4",
   "zipUrl": "https://github.com/andreoficial56-ui/decupagem-rapida/archive/refs/heads/main.zip",
   "manifestUrl": "https://raw.githubusercontent.com/andreoficial56-ui/decupagem-rapida/main/versao.json",
-  "notas": "Decupagem Rapida 1.3.3 FLASH leitura raio objetivo 30s - 1 passe keyframes, proxy/peaks, cache, amostragem minima"
+  "notas": "Decupagem Rapida 1.3.4 - observacao ao atualizar: feche e abra o Premiere novamente (botao ATUALIZAR + tela apos atualizar)"
 }

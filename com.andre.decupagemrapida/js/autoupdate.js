@@ -9,10 +9,11 @@
 // (ex.: GitHub Releases). Sem URL configurada, o painel avisa e nao finge.
 // A URL fica salva em %APPDATA%\DecupagemRapida\update-config.json (sobrevive
 // as atualizacoes) e pode ser colada no campo do painel uma unica vez.
-var DR_VERSAO_FALLBACK = '1.3.3';
+var DR_VERSAO_FALLBACK = '1.3.4';
 var DR_UPDATE_URL_PADRAO = 'https://raw.githubusercontent.com/andreoficial56-ui/decupagem-rapida/main/versao.json'; // servidor fixo GitHub, endereco embutido invisivel
 var DR_EXT_PATH_OVERRIDE = null; // so p/ teste fora do Premiere
 var drAtualizando = false;
+var drAguardandoReinicio = false; // apos atualizar: obs fica na tela ate fechar/abrir o Premiere
 
 function drNode(m){ try { return require(m); } catch(e){ return null; } }
 function drExtPath(){
@@ -62,12 +63,15 @@ function drMostrarBotaoUpdate(nova){
   if (typeof document==='undefined') return;
   var b=document.getElementById('btnAtualizar');
   if(b){ b.style.display=''; b.textContent='ATUALIZAR p/ v'+nova; }
+  var obs=document.getElementById('updateObs');
+  if(obs){ obs.style.display=''; obs.textContent='Obs.: ao atualizar, feche e abra o Premiere novamente.'; }
 }
 function drEsconderUpdate(){
   if (typeof document==='undefined') return;
   var b=document.getElementById('btnAtualizar'); if(b) b.style.display='none';
   var bar=document.getElementById('updateBar'); if(bar) bar.style.display='none';
   var lbl=document.getElementById('updateBarLbl'); if(lbl) lbl.style.display='none';
+  var obs=document.getElementById('updateObs'); if(obs && !drAguardandoReinicio) obs.style.display='none';
   var f=document.getElementById('updateFill'); if(f) f.style.width='0';
 }
 function drBarraUpdate(pct,txt){
@@ -234,7 +238,7 @@ function drRecarregarPainel(){
   } catch(e){ if (typeof location !== 'undefined') location.reload(); }
 }
 function verificarAtualizacao(manual){
-  if (drAtualizando) return;
+  if (drAtualizando || drAguardandoReinicio) return;
   var cfg = drLerConfig();
   var atual = drVersaoAtual();
   if (!cfg.manifestUrl){
@@ -291,10 +295,12 @@ function verificarAtualizacao(manual){
         drAtualizando = false;
         if (err3){ drEsconderUpdate(); drStatusUpdate('Nao aplicou: ' + err3.message); return; }
         drSalvarConfig({manifestUrl: proximaUrl, auto: true});
-        drBarraUpdate(100,'Atualizado p/ v' + nova + '!');
-        drStatusUpdate('Atualizado p/ ' + nova + '! Recarregando painel...');
-        setTimeout(drEsconderUpdate, 800);
-        drRecarregarPainel();
+        drAguardandoReinicio = true;
+        var b=document.getElementById('btnAtualizar'); if(b) b.style.display='none';
+        drBarraUpdate(100,'Atualizado p/ v' + nova + '! Feche e abra o Premiere novamente.');
+        var obs=document.getElementById('updateObs');
+        if(obs){ obs.style.display=''; obs.textContent='Obs.: feche e abra o Premiere novamente para usar a v' + nova + '.'; }
+        drStatusUpdate('Atualizado p/ ' + nova + '! Feche e abra o Premiere novamente.');
       });
     });
   });

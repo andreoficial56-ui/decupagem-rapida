@@ -196,7 +196,7 @@ function classificarCompleto(clipes,analise){
 }
 function lerCompletoLocal(){
   iniciarCrono(0,'arquivos',true); // cronometro liga no clique, objetivo 0:30
-  etapa('FLASH v1.3.3: lendo COMPLETA (proxy/peaks/keyframes/cache) - objetivo 30s...');
+  etapa('FLASH v1.3.4: lendo COMPLETA (proxy/peaks/keyframes/cache) - objetivo 30s...');
   cs.evalScript('drClipes()',function(r){
     var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();return;}
     var cp,fs,os,path;
@@ -215,7 +215,7 @@ function lerCompletoLocal(){
         u2.segIn=Math.min(u2.segIn,Math.max(0,(c.inP||0)-0.5));
         u2.segOut=Math.max(u2.segOut,(c.outP||0)+0.5);
         if(!u2.proxy&&c.proxy)u2.proxy=c.proxy;}});
-    // FLASH v1.3.3: proxy + peaks (.pek/.cfa do Premiere) achados por
+    // FLASH v1.3.4: proxy + peaks (.pek/.cfa do Premiere) achados por
     // LISTAGEM de pasta cacheada (1 readdir por pasta, nao 13 stat/arquivo).
     // .pek e formato proprietario nao documentado: nao parseia as cegas;
     // presenca do peak/conformed conta como material ja conformado e o
@@ -255,7 +255,7 @@ function lerCompletoLocal(){
     var analise={},feitos=0,deCache=0,fila=lista.slice(),tLeitura=t0;
     // paralelo MAXIMO: 2x threads logicas (teto 32), ffmpeg -threads 1 cada
     var nWorkers=WORKERS;
-    try{nWorkers=Math.max(4,Math.min(16,os.cpus().length||8));}catch(e){} // FLASH v1.3.3: 1 worker por thread logica, ffmpeg -threads 1
+    try{nWorkers=Math.max(4,Math.min(16,os.cpus().length||8));}catch(e){} // FLASH v1.3.4: 1 worker por thread logica, ffmpeg -threads 1
     etapa('FLASH '+lista.length+' unicos de '+clipes.length+' clipes | '+nWorkers+' em paralelo | proxies: '+nProxy+' | peaks: '+nPeaks);
     function rodar(args,cb){var p=cp.spawn('ffmpeg',args),buf='';
       p.stderr.on('data',function(d){buf+=d;});p.stdout.on('data',function(d){buf+=d;});
@@ -307,7 +307,7 @@ function lerCompletoLocal(){
     // Benchmark sintetico proxy 720p/15s (4 cores): v1.2 0.97 arq/s ->
     // v1.3 2.57 arq/s (2.6x); so-meio-nokey 6.9 arq/s. 30s/510 = 17 arq/s:
     // 1a leitura depende disco/proxy; cache faz releitura/copias ~instantanea.
-    // FLASH v1.3.3 (raio, objetivo 30s): 1 abertura de arquivo so (antes 3),
+    // FLASH v1.3.4 (raio, objetivo 30s): 1 abertura de arquivo so (antes 3),
     // keyframes (skip nokey+lowres3), amostragem minima: meio fps=1 64px,
     // pontas trim fps=4 64px, audio 4kHz, probesize minimo.
     // Medido sintetico proxy720p/15s 4 cores: v1.3.2 2.63 -> FLASH 5.45 arq/s.
@@ -374,7 +374,7 @@ function lerCompletoLocal(){
         }else guarda();
       });
     }
-    etapa('FLASH v1.3.3 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
+    etapa('FLASH v1.3.4 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
           ' | peaks: '+nPeaks+' | 1 passe keyframes, amostragem minima');
     for(var i=0;i<nWorkers;i++)worker();
   });
