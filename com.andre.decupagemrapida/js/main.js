@@ -223,7 +223,7 @@ function lerCompletoLocal(){
   if(processoAtual)return;
   processoAtual='leitura'; pausado=false; atualizarBotoes();
   iniciarCrono(0,'arquivos',true); // cronometro liga no clique, objetivo 0:30
-  etapa('FLASH v1.3.7: lendo COMPLETA no PROXY anexado do Premiere - objetivo 30s...');
+  etapa('FLASH v1.3.8: seeks amostrados no PROXY anexado (sem abrir inteiro) - objetivo 30s...');
   cs.evalScript('drClipes()',function(r){
     var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();processoAtual=null;atualizarBotoes();return;}
     var cp,fs,os,path;
@@ -331,13 +331,13 @@ function lerCompletoLocal(){
       var k;try{var st=fs.statSync(c.caminho);
       k=c.nome.toLowerCase()+'|'+st.size+'|'+Math.round(st.mtimeMs);}catch(e){k=c.nome.toLowerCase();}
       statCache[c.caminho]=k;return k;}
-    function chaveTurbo(c){return chave(c)+'|turbo5|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
+    function chaveTurbo(c){return chave(c)+'|turbo6|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
     function chaveTurbo4(c){return chave(c)+'|turbo4|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
     var analise={},feitos=0,deCache=0,fila=lista.slice(),tLeitura=t0;
     // paralelo MAXIMO: 2x threads logicas (teto 32), ffmpeg -threads 1 cada
     var nWorkers=WORKERS;
-    try{nWorkers=Math.max(4,Math.min(16,os.cpus().length||8));}catch(e){} // v1.3.7: ate 16 ffmpeg -threads 1 (demux/keyframe, IO)
-    etapa('FLASH v1.3.7 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+(exemploProxy?' | ex: '+exemploProxy:''));
+    try{nWorkers=Math.max(4,Math.min(8,os.cpus().length||8));}catch(e){} // v1.3.8: 8 workers (16 = thrash disco G15)
+    etapa('FLASH v1.3.8 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+(exemploProxy?' | ex: '+exemploProxy:''));
     function rodar(args,cb){var p=cp.spawn('ffmpeg',args),buf='';
       p.stderr.on('data',function(d){buf+=d;});p.stdout.on('data',function(d){buf+=d;});
       p.on('close',function(cod){cb(buf,cod);});p.on('error',function(){cb('',-1);});}
@@ -545,31 +545,82 @@ function lerCompletoLocal(){
       if(cong!==null&&n&&tFim-cong>=2)freeze.push({start:cong,end:tFim});
       return {sil:sil,mov:mov,black:black,freeze:freeze};
     }
+    // v1.3.8 RADICAL (G15: proxy 510/510 mas 43/min): proxy Premiere e
+    // intraframe (ProRes/Cineform) -> skip_frame nokey decodifica TODOS os
+    // frames e o demux le o arquivo INTEIRO do disco (16 paralelo = thrash).
+    // Agora: video = seeks amostrados -noaccurate_seek (le so o keyframe de
+    // cada amostra: cabeca densa, meio esparso, cauda densa) 32x18 gray;
+    // audio = passe separado -discard:v all (demux pula payload de video,
+    // silencedetect 4kHz). Bytes lidos ~30x menos. Fallback passe antigo.
+    function tempos138(c){
+      var dur=Math.max(0.1,c.segOut-c.segIn),ts=[];
+      [0,0.4,0.8,1.2].forEach(function(x){if(x<dur)ts.push(c.segIn+x);});
+      var passo=Math.max(2,dur/6),t;
+      for(t=c.segIn+2.5;t<c.segOut-1.6;t+=passo)ts.push(t);
+      [1.2,0.8,0.4,0.1].forEach(function(x){if(dur-x>1.4)ts.push(c.segOut-x);});
+      ts.sort(function(a,b){return a-b;});
+      return ts.filter(function(x,i){return i===0||x-ts[i-1]>0.2;});
+    }
+    function argsAmostra138(c,ts){
+      var args=['-nostdin','-hide_banner','-v','error','-filter_threads','1',
+        '-probesize','32768','-analyzeduration','0'];
+      ts.forEach(function(t){args.push('-noaccurate_seek','-threads','1','-lowres','3',
+        '-ss',String(t),'-t','0.05','-an','-sn','-i',c.fonte);});
+      var fc=ts.map(function(t,i){return '['+i+':v]';}).join('')+
+        'concat=n='+ts.length+':v=1:a=0,scale=32:18:flags=fast_bilinear,format=gray,setsar=1[v]';
+      return args.concat(['-filter_complex',fc,'-map','[v]','-frames:v',String(ts.length),
+        '-fps_mode','passthrough','-f','rawvideo','pipe:1']);
+    }
+    function argsAudio138(c){
+      var dur=Math.max(0.1,c.segOut-c.segIn);
+      return ['-nostdin','-hide_banner','-v','info','-filter_threads','1',
+        '-probesize','32768','-analyzeduration','0','-discard:v','all',
+        '-ss',String(c.segIn),'-t',String(dur),'-i',c.cfa||c.fonte,
+        '-map','0:a','-af','aresample=4000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5',
+        '-f','null','-'];
+    }
+    function parse138(bin,txtAudio,c,ts){
+      var sil=[],ini=null,m,re=/silence_(start|end): ([\d.]+)/g;
+      while((m=re.exec(txtAudio))){if(m[1]==='start')ini=parseFloat(m[2])+c.segIn;
+        else if(ini!==null){sil.push({start:ini,end:parseFloat(m[2])+c.segIn});ini=null;}}
+      var tam=32*18,n=Math.min(ts.length,Math.floor(bin.length/tam));
+      var mov=[],black=[],freeze=[],ant=null,cong=null,preto=null;
+      for(var i=0;i<n;i++){var fr=bin.slice(i*tam,(i+1)*tam),soma=0,dif=0,j;
+        for(j=0;j<tam;j++){soma+=fr[j];if(ant)dif+=Math.abs(fr[j]-ant[j]);}
+        var luma=soma/tam,y=ant?dif/tam:0;
+        mov.push({t:Math.round(ts[i]*100)/100,y:Math.round(y*10)/10});
+        if(luma<10){if(preto===null)preto=ts[i];}
+        else{if(preto!==null&&ts[i]-preto>=2)black.push({start:preto,end:ts[i]});preto=null;}
+        if(ant&&y<=0.5){if(cong===null)cong=ts[i-1];}
+        else{if(cong!==null&&ts[i]-cong>=2)freeze.push({start:cong,end:ts[i]});cong=null;}
+        ant=fr;}
+      if(preto!==null&&n&&ts[n-1]-preto>=2)black.push({start:preto,end:ts[n-1]});
+      if(cong!==null&&n&&ts[n-1]-cong>=2)freeze.push({start:cong,end:ts[n-1]});
+      return {sil:sil,mov:mov,black:black,freeze:freeze};
+    }
     function worker(){
       if(pausado)return;
       var c=fila.shift(); if(!c)return;
       var k=chaveTurbo(c);
       if(cache[k]){concluir(c,cache[k],true);return;}
       if(cache[chaveTurbo4(c)]){concluir(c,cache[chaveTurbo4(c)],true);return;}
-      if(cache[chave(c)]){concluir(c,cache[chave(c)],true);return;}
       function guarda(a){cache[k]=a; if(++desdeSalvar>=50)salvarCache(); concluir(c,a,false);}
-      function tenta(comAudio,jaFallback){
-        rodarBin(argsRapido(c,comAudio),function(bin,txt,cod,cancelado){
-          if(cancelado){fila.unshift(c);return;} // PAUSA: volta p/ fila
-          var a=parseRapido(bin,txt,c);
-          if(cod!==0&&!a.mov.length){
-            if(comAudio){tenta(false,jaFallback);return;}
-            if(c.ehProxy&&!jaFallback){ // caminho proxy falhou: original 1 passe
-              c.fonte=c.caminho;c.ehProxy=false;tenta(true,true);return;}
-          }
-          guarda(a);
+      var ts=tempos138(c);
+      rodarBin(argsAmostra138(c,ts),function(bin,txtV,codV,cancelado){
+        if(cancelado){fila.unshift(c);return;}
+        if(!bin.length){
+          rodarBin(argsRapido(c,true),function(b2,t2,c2,canc2){
+            if(canc2){fila.unshift(c);return;} guarda(parseRapido(b2,t2,c));});
+          return;}
+        rodarBin(argsAudio138(c),function(binA,txtA,codA,cancA){
+          if(cancA){fila.unshift(c);return;}
+          guarda(parse138(bin,txtA,c,ts));
         });
-      }
-      tenta(true,false);
+      });
     }
     retomarProcesso=function(){for(var i=0;i<nWorkers;i++)worker();};
-    etapa('FLASH v1.3.7 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+
-          ' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+' | 1 passe keyframes');
+    etapa('FLASH v1.3.8 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+
+          ' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+' | seeks amostrados+audio discard');
     for(var i=0;i<nWorkers;i++)worker();
   });
 }
