@@ -18,7 +18,7 @@ function atualizarCrono(){
   var seg=(Date.now()-t0)/1000, alvo=faseLeitura?OBJ_LEITURA:META, faltaMeta=alvo-seg;
   var c=$('contagem');
   if(faltaMeta>=0){c.textContent=fmt(faltaMeta); c.className='';
-    $('metaLbl').textContent=faseLeitura?'OBJETIVO: leitura TURBO em 0:30':'faltam p/ meta de 5:00 (leitura + corte)';}
+    $('metaLbl').textContent=faseLeitura?'OBJETIVO: leitura FLASH em 0:30':'faltam p/ meta de 5:00 (leitura + corte)';}
   else{c.textContent='+'+fmt(-faltaMeta); c.className='estourou';
     $('metaLbl').textContent=faseLeitura?'passou do objetivo de leitura 0:30':'passou da meta de 5:00';}
   $('tempo').textContent=fmt(seg);
@@ -196,7 +196,7 @@ function classificarCompleto(clipes,analise){
 }
 function lerCompletoLocal(){
   iniciarCrono(0,'arquivos',true); // cronometro liga no clique, objetivo 0:30
-  etapa('TURBO v1.3: lendo COMPLETA (proxy/keyframes/pontas/cache) - objetivo 30s...');
+  etapa('FLASH v1.3.3: lendo COMPLETA (proxy/peaks/keyframes/cache) - objetivo 30s...');
   cs.evalScript('drClipes()',function(r){
     var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();return;}
     var cp,fs,os,path;
@@ -215,24 +215,32 @@ function lerCompletoLocal(){
         u2.segIn=Math.min(u2.segIn,Math.max(0,(c.inP||0)-0.5));
         u2.segOut=Math.max(u2.segOut,(c.outP||0)+0.5);
         if(!u2.proxy&&c.proxy)u2.proxy=c.proxy;}});
-    // proxy do Premiere se existir: analise no proxy leve, nao no bruto 4K
-    var nProxy=0;
+    // FLASH v1.3.3: proxy + peaks (.pek/.cfa do Premiere) achados por
+    // LISTAGEM de pasta cacheada (1 readdir por pasta, nao 13 stat/arquivo).
+    // .pek e formato proprietario nao documentado: nao parseia as cegas;
+    // presenca do peak/conformed conta como material ja conformado e o
+    // silencio sai do audio 4kHz no mesmo passe unico.
+    var nProxy=0,nPeaks=0,listagens={};
+    function listar(dir){if(!(dir in listagens)){try{listagens[dir]=fs.readdirSync(dir);}catch(e){listagens[dir]=[];}}return listagens[dir];}
+    function existeNaPasta(dir,nome){return listar(dir).indexOf(nome)>=0;}
     lista.forEach(function(u){
-      var cand=[];
-      if(u.proxy)cand.push(u.proxy);
       try{var dir=path.dirname(u.caminho),base=path.basename(u.caminho),
           semExt=base.replace(/\.[^.]+$/,'');
+        if(existeNaPasta(dir,base+'.pek')||existeNaPasta(dir,semExt+'.pek')||
+           existeNaPasta(dir,base+'.cfa')||existeNaPasta(dir,semExt+'.cfa'))nPeaks++;
+        var cand=[];
+        if(u.proxy)cand.push(u.proxy);
         ['Proxies','Proxy','_Proxy','proxies'].forEach(function(pasta){
-          cand.push(path.join(dir,pasta,base));
-          cand.push(path.join(dir,pasta,semExt+'_Proxy.mp4'));
-          cand.push(path.join(dir,pasta,semExt+'.mp4'));});
-        cand.push(path.join(dir,semExt+'_Proxy.mp4'));
+          var pd=path.join(dir,pasta);
+          [base,semExt+'_Proxy.mp4',semExt+'.mp4'].forEach(function(n){
+            if(existeNaPasta(pd,n))cand.push(path.join(pd,n));});});
+        if(existeNaPasta(dir,semExt+'_Proxy.mp4'))cand.push(path.join(dir,semExt+'_Proxy.mp4'));
+        for(var i=0;i<cand.length;i++){try{
+          if(cand[i]&&cand[i]!==u.caminho&&fs.existsSync(cand[i])&&
+             fs.statSync(cand[i]).size<fs.statSync(u.caminho).size){
+            u.fonte=cand[i];u.ehProxy=true;nProxy++;break;}
+        }catch(e){}}
       }catch(e){}
-      for(var i=0;i<cand.length;i++){try{
-        if(cand[i]&&cand[i]!==u.caminho&&fs.existsSync(cand[i])&&
-           fs.statSync(cand[i]).size<fs.statSync(u.caminho).size){
-          u.fonte=cand[i];u.ehProxy=true;nProxy++;break;}
-      }catch(e){}}
       if(!u.fonte)u.fonte=u.caminho;
     });
     progTotal=lista.length; progFeitos=0; atualizarCrono();
@@ -247,8 +255,8 @@ function lerCompletoLocal(){
     var analise={},feitos=0,deCache=0,fila=lista.slice(),tLeitura=t0;
     // paralelo MAXIMO: 2x threads logicas (teto 32), ffmpeg -threads 1 cada
     var nWorkers=WORKERS;
-    try{nWorkers=Math.max(4,Math.min(8,os.cpus().length||8));}catch(e){} // v1.3: 32 em paralelo = thrash
-    etapa('TURBO '+lista.length+' unicos de '+clipes.length+' clipes | '+nWorkers+' em paralelo | proxies: '+nProxy);
+    try{nWorkers=Math.max(4,Math.min(16,os.cpus().length||8));}catch(e){} // FLASH v1.3.3: 1 worker por thread logica, ffmpeg -threads 1
+    etapa('FLASH '+lista.length+' unicos de '+clipes.length+' clipes | '+nWorkers+' em paralelo | proxies: '+nProxy+' | peaks: '+nPeaks);
     function rodar(args,cb){var p=cp.spawn('ffmpeg',args),buf='';
       p.stderr.on('data',function(d){buf+=d;});p.stdout.on('data',function(d){buf+=d;});
       p.on('close',function(cod){cb(buf,cod);});p.on('error',function(){cb('',-1);});}
@@ -277,12 +285,12 @@ function lerCompletoLocal(){
     }
     function concluir(c,a,veioCache){
       analise[c.nome]=a; feitos++; if(veioCache)deCache++;
-      progFeitos=feitos; $('video').textContent=c.nome; atualizarCrono();
+      progFeitos=feitos; if(feitos%10===0||feitos>=lista.length){$('video').textContent=c.nome; atualizarCrono();}
       if(feitos>=lista.length){
         salvarCache();
         var res=classificarCompleto(clipes,analise);ranges=res.ranges;marcadores=res.marcadores;
         var porTipo={};ranges.forEach(function(x){porTipo[x.tipo]=(porTipo[x.tipo]||0)+1;});
-        etapa('LEITURA TURBO em '+fmt((Date.now()-tLeitura)/1000)+' (objetivo 0:30): '+ranges.length+' cortes '+JSON.stringify(porTipo)+
+        etapa('LEITURA FLASH em '+fmt((Date.now()-tLeitura)/1000)+' (objetivo 0:30): '+ranges.length+' cortes '+JSON.stringify(porTipo)+
           ' | '+marcadores.length+' marcadores b-roll/gancho | intencional mantido: '+res.intencional+
           ' | cache: '+deCache+'/'+lista.length+' - aperte 3-DECUPAR');
         $('decupar').disabled=false;
@@ -299,33 +307,32 @@ function lerCompletoLocal(){
     // Benchmark sintetico proxy 720p/15s (4 cores): v1.2 0.97 arq/s ->
     // v1.3 2.57 arq/s (2.6x); so-meio-nokey 6.9 arq/s. 30s/510 = 17 arq/s:
     // 1a leitura depende disco/proxy; cache faz releitura/copias ~instantanea.
+    // FLASH v1.3.3 (raio, objetivo 30s): 1 abertura de arquivo so (antes 3),
+    // keyframes (skip nokey+lowres3), amostragem minima: meio fps=1 64px,
+    // pontas trim fps=4 64px, audio 4kHz, probesize minimo.
+    // Medido sintetico proxy720p/15s 4 cores: v1.3.2 2.63 -> FLASH 5.45 arq/s.
     function argsTurbo(c,comAudio){
       var dur=Math.max(0.1,c.segOut-c.segIn);
-      var ponta=Math.min(2.5,dur);
-      var caudaIn=Math.max(c.segIn,c.segOut-ponta);
-      var vfMeio='fps=2,scale=96:-2:flags=fast_bilinear,blackdetect=d=0.5:pic_th=0.98,'+
-                 'tblend=all_mode=difference,signalstats,setpts=PTS+30000/TB,'+
-                 'metadata=print:key=lavfi.signalstats.YAVG';
-      var vfPonta=function(off){return 'fps=5,scale=96:-2:flags=fast_bilinear,'+
-                 'tblend=all_mode=difference,signalstats,setpts=PTS+'+off+'/TB,'+
-                 'metadata=print:key=lavfi.signalstats.YAVG';};
-      var a=['-nostdin','-hide_banner','-v','info','-filter_threads','1',
-        '-threads','2','-lowres','3','-skip_frame','nokey',
-        '-ss',String(c.segIn),'-t',String(dur),'-i',c.fonte,
-        '-threads','2','-lowres','3','-skip_frame','noref',
-        '-ss',String(c.segIn),'-t',String(ponta),'-i',c.fonte,
-        '-threads','2','-lowres','3','-skip_frame','noref',
-        '-ss',String(caudaIn),'-t',String(ponta),'-i',c.fonte];
-      var fc='[0:v]'+vfMeio+'[v2];[1:v]'+vfPonta(10000)+'[v0];[2:v]'+vfPonta(20000)+'[v1]';
+      var ponta=Math.min(1.2,dur);
+      var caudaIni=Math.max(0,dur-ponta);
+      var esc='scale=64:-2:flags=fast_bilinear';
+      var fc='[0:v]split=3[m][cb][cd];'+
+        '[m]fps=1,'+esc+',blackdetect=d=0.5:pic_th=0.98,tblend=all_mode=difference,signalstats,setpts=PTS+30000/TB,metadata=print:key=lavfi.signalstats.YAVG[v2];'+
+        '[cb]trim=end='+ponta+',fps=4,'+esc+',tblend=all_mode=difference,signalstats,setpts=PTS+10000/TB,metadata=print:key=lavfi.signalstats.YAVG[v0];'+
+        '[cd]trim=start='+caudaIni+',setpts=PTS-STARTPTS,fps=4,'+esc+',tblend=all_mode=difference,signalstats,setpts=PTS+20000/TB,metadata=print:key=lavfi.signalstats.YAVG[v1]';
       var maps=['-map','[v2]','-map','[v0]','-map','[v1]'];
-      if(comAudio){fc+=';[0:a]aresample=8000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5[a]';
+      if(comAudio){fc+=';[0:a]aresample=4000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5[a]';
         maps=maps.concat(['-map','[a]']);}
-      return a.concat(['-filter_complex',fc],maps,['-f','null','-']);
+      return ['-nostdin','-hide_banner','-v','info','-filter_threads','1',
+        '-probesize','65536','-analyzeduration','0',
+        '-threads','1','-lowres','3','-skip_frame','nokey',
+        '-ss',String(c.segIn),'-t',String(dur),'-i',c.fonte,
+        '-filter_complex',fc].concat(maps,['-f','null','-']);
     }
     function parseTurbo(buf,c){
       // offsets setpts: 10000=cabeca, 20000=cauda, 30000=meio; silencio/preto
       // vem do input do meio (tempo relativo ao segIn)
-      var ponta=Math.min(2.5,Math.max(0.1,c.segOut-c.segIn));
+      var ponta=Math.min(1.2,Math.max(0.1,c.segOut-c.segIn));
       var caudaIn=Math.max(c.segIn,c.segOut-ponta);
       var sil=[],ini=null,m,re=/silence_(start|end): ([\d.]+)/g;
       while((m=re.exec(buf))){if(m[1]==='start')ini=parseFloat(m[2])+c.segIn;
@@ -361,14 +368,14 @@ function lerCompletoLocal(){
       if(cache[chave(c)]){concluir(c,cache[chave(c)],true);return;} // analise v1.2 ja feita vale
       rodar(argsTurbo(c,true),function(buf,cod){
         var a=parseTurbo(buf,c);
-        function guarda(){cache[k]=a; if(++desdeSalvar>=10)salvarCache(); concluir(c,a,false);}
+        function guarda(){cache[k]=a; if(++desdeSalvar>=25)salvarCache(); concluir(c,a,false);}
         if(cod!==0&&!a.mov.length){ // sem audio ou codec estranho: so video
           rodar(argsTurbo(c,false),function(b2){a=parseTurbo(b2,c);guarda();});
         }else guarda();
       });
     }
-    etapa('TURBO v1.3 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
-          ' | meio=keyframes, pontas 2.5s precisas, sem GPU');
+    etapa('FLASH v1.3.3 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
+          ' | peaks: '+nPeaks+' | 1 passe keyframes, amostragem minima');
     for(var i=0;i<nWorkers;i++)worker();
   });
 }

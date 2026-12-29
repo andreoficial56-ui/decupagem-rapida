@@ -9,7 +9,7 @@
 // (ex.: GitHub Releases). Sem URL configurada, o painel avisa e nao finge.
 // A URL fica salva em %APPDATA%\DecupagemRapida\update-config.json (sobrevive
 // as atualizacoes) e pode ser colada no campo do painel uma unica vez.
-var DR_VERSAO_FALLBACK = '1.3.2';
+var DR_VERSAO_FALLBACK = '1.3.3';
 var DR_UPDATE_URL_PADRAO = 'https://raw.githubusercontent.com/andreoficial56-ui/decupagem-rapida/main/versao.json'; // servidor fixo GitHub, endereco embutido invisivel
 var DR_EXT_PATH_OVERRIDE = null; // so p/ teste fora do Premiere
 var drAtualizando = false;
@@ -247,7 +247,7 @@ function verificarAtualizacao(manual){
   }
   drAtualizando = true;
   drStatusUpdate('Procurando versao nova... (atual: ' + atual + ')');
-  drBaixar(cfg.manifestUrl, null, function(err, texto){
+  drBaixar(cfg.manifestUrl+(cfg.manifestUrl.indexOf('?')<0?'?t=':'&t=')+Date.now(), null, function(err, texto){ // fura cache CDN do raw
     if (err){ drAtualizando = false;
       drStatusUpdate('Nao consegui buscar atualizacao: ' + err.message); return; }
     var man;
