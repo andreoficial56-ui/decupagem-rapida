@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.andre.decupagemrapida" ExtensionBundleVersion="1.2.0" ExtensionBundleName="Decupagem Rapida">
-  <ExtensionList><Extension Id="com.andre.decupagemrapida.panel" Version="1.2.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.andre.decupagemrapida" ExtensionBundleVersion="1.3.5" ExtensionBundleName="Decupagem Rapida">
+  <ExtensionList><Extension Id="com.andre.decupagemrapida.panel" Version="1.3.5"/></ExtensionList>
   <ExecutionEnvironment><HostList><Host Name="PPRO" Version="[14.0,99.9]"/></HostList>
   <LocaleList><Locale Code="All"/></LocaleList>
   <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="9.0"/></RequiredRuntimeList></ExecutionEnvironment>
