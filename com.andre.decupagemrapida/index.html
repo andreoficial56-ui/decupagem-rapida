@@ -1,0 +1,23 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Decupagem Rapida</title>
+<style>body{margin:0;font-family:Arial,sans-serif;background:#001233;color:#fff}header{padding:18px}h1{margin:0;font-size:26px}.verde{color:#aaff00}main{padding:0 18px 18px;display:grid;gap:12px}.card{background:#00235c;border-radius:14px;padding:14px}button{background:#aaff00;color:#001233;border:0;border-radius:10px;padding:16px;font-size:18px;font-weight:700;cursor:pointer;width:100%}button:disabled{opacity:.4}button.sec{background:#fff;font-size:15px;padding:12px}.barra{height:18px;background:#0a1f45;border-radius:99px;overflow:hidden}.barra div{height:100%;width:0;background:#aaff00;transition:.2s}p{margin:6px 0}
+#contagem{font-size:58px;font-weight:900;line-height:1;color:#aaff00;text-align:center;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+#contagem.estourou{color:#ff5252}
+#metaLbl{text-align:center;font-size:14px;opacity:.85;margin:0 0 8px}
+.linha{display:flex;justify-content:space-between;gap:8px;font-size:16px;font-variant-numeric:tabular-nums}
+.linha b{color:#aaff00}</style></head>
+<body><header><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1>DECUPAGEM <span class="verde">RAPIDA</span></h1><span id="versaoAtual" style="font-size:13px;opacity:.8">v-</span><button id="btnAtualizar" onclick="verificarAtualizacao(true)" style="display:none;width:auto;padding:8px 14px;font-size:13px;border-radius:99px">ATUALIZAR</button></div><div id="updateBar" class="barra" style="display:none;margin-top:10px"><div id="updateFill"></div></div><p id="updateBarLbl" style="display:none;font-size:13px;margin:4px 0 0">Atualizando...</p></header>
+<main>
+<section class="card"><h2 id="video">Aguardando sequencia...</h2>
+<p id="info">-</p><p id="etapa">Etapa: pronto</p>
+<div id="contagem">0:30</div><p id="metaLbl">OBJETIVO: leitura TURBO em 0:30</p>
+<div class="linha"><span>Decorrido <b id="tempo">0:00</b></span><span>Restante est. <b id="restante">-</b></span></div>
+<div class="linha"><span>Velocidade <b id="velocidade">-</b></span><span id="contador">0/0</span></div>
+<div class="barra"><div id="progresso"></div></div></section>
+<button class="sec" onclick="lerSequencia()">1 - LER SEQUENCIA</button>
+<button class="sec" onclick="lerCompletoLocal()">2 - LER COMPLETA TURBO (objetivo 30s)</button>
+<button id="decupar" onclick="decupar()" disabled>3 - DECUPAR AGORA</button>
+<section class="card">COMPLETA: respiro fora + tremida inicio/fim fora + inutilizavel fora. Orbital/fade/fake drone fica. B-roll 5-6s e gancho marcados. CAM 1/2/3 separadas - sem estabilizar - sem cor.<br>
+Teste numa copia (Copiar 02-05), confira, depois rode na oficial.</section>
+</main>
+<script src="js/CSInterface.js"></script><script src="js/ranges-exemplo.js"></script><script src="js/main.js"></script><script src="js/autoupdate.js"></script>
+</body></html>
