@@ -196,7 +196,7 @@ function classificarCompleto(clipes,analise){
 }
 function lerCompletoLocal(){
   iniciarCrono(0,'arquivos',true); // cronometro liga no clique, objetivo 0:30
-  etapa('FLASH v1.3.4: lendo COMPLETA (proxy/peaks/keyframes/cache) - objetivo 30s...');
+  etapa('FLASH v1.3.6: lendo COMPLETA (proxy/cfa/seeks/cache) - objetivo 30s...');
   cs.evalScript('drClipes()',function(r){
     var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();return;}
     var cp,fs,os,path;
@@ -220,43 +220,84 @@ function lerCompletoLocal(){
     // .pek e formato proprietario nao documentado: nao parseia as cegas;
     // presenca do peak/conformed conta como material ja conformado e o
     // silencio sai do audio 4kHz no mesmo passe unico.
-    var nProxy=0,nPeaks=0,listagens={};
+    // v1.3.6 CACA RADICAL (G15 28/12 23:49: 147/510 em 4:08, proxies so
+    // 135/510, peaks 0): proxy gerado pelo Premiere fica na pasta Proxies da
+    // RAIZ do projeto (nao ao lado de cada camera) e pode ser .mxf/.mov;
+    // .cfa/.pek ficam no Media Cache (APPDATA/Adobe/Common), nao ao lado da
+    // midia. Sem proxy/cfa a leitura demuxa o ORIGINAL inteiro do disco
+    // (4K ~100Mbps = ~187MB/15s) - esse era o gargalo, nao CPU.
+    var nProxy=0,nPeaks=0,nCfa=0,listagens={},mapas={};
     function listar(dir){if(!(dir in listagens)){try{listagens[dir]=fs.readdirSync(dir);}catch(e){listagens[dir]=[];}}return listagens[dir];}
-    function existeNaPasta(dir,nome){return listar(dir).indexOf(nome)>=0;}
+    function mapaPrefixo(dir){ // nome-sem-extensao-minusculo -> [arquivos]
+      if(!(dir in mapas)){var mp={};listar(dir).forEach(function(n){
+        var k=n.replace(/\.[^.]+$/,'').toLowerCase();(mp[k]=mp[k]||[]).push(n);});
+        mapas[dir]=mp;}
+      return mapas[dir];}
+    // Media Cache do Premiere (audio conformado .cfa + peaks .pek)
+    var cacheDirs=[];
+    [process.env.APPDATA,process.env.LOCALAPPDATA,
+     process.env.USERPROFILE?path.join(process.env.USERPROFILE,'AppData','Roaming'):null,
+     process.env.USERPROFILE?path.join(process.env.USERPROFILE,'Documents'):null
+    ].forEach(function(base){if(base){
+      cacheDirs.push(path.join(base,'Adobe','Common','Media Cache Files'));
+      cacheDirs.push(path.join(base,'Adobe','Common','Media Cache'));}});
+    var cfaPorNome={},pekPorNome={};
+    cacheDirs.forEach(function(dir){listar(dir).forEach(function(n){
+      var low=n.toLowerCase();
+      // .cfa: "C8557.MP4 48000.cfa" / "C8557_1.cfa"; .pek: "C8557.MP4.pek"
+      var base=low.replace(/\.(cfa|pek)$/,'').replace(/\s+\d+$/,'')
+                  .replace(/\.(mp4|mov|mxf|mts|m2ts)$/,'').replace(/_\d+$/,'');
+      if(/\.cfa$/.test(low)&&!cfaPorNome[base])cfaPorNome[base]=path.join(dir,n);
+      if(/\.pek$/.test(low)&&!pekPorNome[base])pekPorNome[base]=path.join(dir,n);
+    });});
     lista.forEach(function(u){
       try{var dir=path.dirname(u.caminho),base=path.basename(u.caminho),
-          semExt=base.replace(/\.[^.]+$/,'');
-        if(existeNaPasta(dir,base+'.pek')||existeNaPasta(dir,semExt+'.pek')||
-           existeNaPasta(dir,base+'.cfa')||existeNaPasta(dir,semExt+'.cfa'))nPeaks++;
+          semExt=base.replace(/\.[^.]+$/,''),low=semExt.toLowerCase();
+        if(cfaPorNome[low]){u.cfa=cfaPorNome[low];nCfa++;}
+        if(pekPorNome[low])nPeaks++;
         var cand=[];
         if(u.proxy)cand.push(u.proxy);
-        ['Proxies','Proxy','_Proxy','proxies'].forEach(function(pasta){
-          var pd=path.join(dir,pasta);
-          [base,semExt+'_Proxy.mp4',semExt+'.mp4'].forEach(function(n){
-            if(existeNaPasta(pd,n))cand.push(path.join(pd,n));});});
-        if(existeNaPasta(dir,semExt+'_Proxy.mp4'))cand.push(path.join(dir,semExt+'_Proxy.mp4'));
+        // sobe ate 4 niveis procurando pasta de proxies (raiz do projeto)
+        var d=dir;
+        for(var nivel=0;nivel<5;nivel++){
+          ['Proxies','Proxy','_Proxy','proxies','Proxy Files'].forEach(function(pasta){
+            var pd=path.join(d,pasta),mp=mapaPrefixo(pd);
+            [low,low+'_proxy'].forEach(function(k){
+              (mp[k]||[]).forEach(function(n){
+                if(/\.(mp4|mxf|mov)$/i.test(n))cand.push(path.join(pd,n));});});
+          });
+          var pai=path.dirname(d); if(pai===d)break; d=pai;
+        }
+        var mpDir=mapaPrefixo(dir);
+        (mpDir[low+'_proxy']||[]).forEach(function(n){
+          if(/\.(mp4|mxf|mov)$/i.test(n))cand.push(path.join(dir,n));});
+        var tamOrig=0; try{tamOrig=fs.statSync(u.caminho).size;}catch(e){}
         for(var i=0;i<cand.length;i++){try{
-          if(cand[i]&&cand[i]!==u.caminho&&fs.existsSync(cand[i])&&
-             fs.statSync(cand[i]).size<fs.statSync(u.caminho).size){
-            u.fonte=cand[i];u.ehProxy=true;nProxy++;break;}
+          if(cand[i]&&cand[i]!==u.caminho&&fs.existsSync(cand[i])){
+            var tam=fs.statSync(cand[i]).size;
+            if(tam>0&&(!tamOrig||tam<tamOrig)){u.fonte=cand[i];u.ehProxy=true;nProxy++;break;}}
         }catch(e){}}
       }catch(e){}
       if(!u.fonte)u.fonte=u.caminho;
     });
+    lista.sort(function(a,b){return a.caminho<b.caminho?-1:1;}); // localidade de disco
     progTotal=lista.length; progFeitos=0; atualizarCrono();
     // cache em disco: 2a leitura/copia do mesmo material nao reanalisa
     var cacheArq=path.join(os.tmpdir(),'decupagem-rapida-cache.json'), cache={};
     try{cache=JSON.parse(fs.readFileSync(cacheArq,'utf8'));}catch(e){cache={};}
     var desdeSalvar=0;
     function salvarCache(){try{fs.writeFileSync(cacheArq,JSON.stringify(cache));}catch(e){} desdeSalvar=0;}
-    function chave(c){try{var st=fs.statSync(c.caminho);
-      return c.nome.toLowerCase()+'|'+st.size+'|'+Math.round(st.mtimeMs);}catch(e){return c.nome.toLowerCase();}}
-    function chaveTurbo(c){return chave(c)+'|turbo3|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
+    var statCache={};
+    function chave(c){if(statCache[c.caminho])return statCache[c.caminho];
+      var k;try{var st=fs.statSync(c.caminho);
+      k=c.nome.toLowerCase()+'|'+st.size+'|'+Math.round(st.mtimeMs);}catch(e){k=c.nome.toLowerCase();}
+      statCache[c.caminho]=k;return k;}
+    function chaveTurbo(c){return chave(c)+'|turbo4|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
     var analise={},feitos=0,deCache=0,fila=lista.slice(),tLeitura=t0;
     // paralelo MAXIMO: 2x threads logicas (teto 32), ffmpeg -threads 1 cada
     var nWorkers=WORKERS;
-    try{nWorkers=Math.max(4,Math.min(16,os.cpus().length||8));}catch(e){} // FLASH v1.3.4: 1 worker por thread logica, ffmpeg -threads 1
-    etapa('FLASH '+lista.length+' unicos de '+clipes.length+' clipes | '+nWorkers+' em paralelo | proxies: '+nProxy+' | peaks: '+nPeaks);
+    try{nWorkers=Math.max(4,Math.min(8,os.cpus().length||8));}catch(e){} // FLASH v1.3.4: 1 worker por thread logica, ffmpeg -threads 1
+    etapa('FLASH v1.3.6 '+lista.length+' unicos de '+clipes.length+' clipes | '+nWorkers+' em paralelo | proxies: '+nProxy+' | cfa: '+nCfa+' | peaks: '+nPeaks);
     function rodar(args,cb){var p=cp.spawn('ffmpeg',args),buf='';
       p.stderr.on('data',function(d){buf+=d;});p.stdout.on('data',function(d){buf+=d;});
       p.on('close',function(cod){cb(buf,cod);});p.on('error',function(){cb('',-1);});}
@@ -321,13 +362,16 @@ function lerCompletoLocal(){
         '[cb]trim=end='+ponta+',fps=4,'+esc+',tblend=all_mode=difference,signalstats,setpts=PTS+10000/TB,metadata=print:key=lavfi.signalstats.YAVG[v0];'+
         '[cd]trim=start='+caudaIni+',setpts=PTS-STARTPTS,fps=4,'+esc+',tblend=all_mode=difference,signalstats,setpts=PTS+20000/TB,metadata=print:key=lavfi.signalstats.YAVG[v1]';
       var maps=['-map','[v2]','-map','[v0]','-map','[v1]'];
-      if(comAudio){fc+=';[0:a]aresample=4000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5[a]';
-        maps=maps.concat(['-map','[a]']);}
+      var audioIn=[];
+      if(comAudio){var ai=c.cfa?1:0;
+        fc+=';['+ai+':a]aresample=4000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5[a]';
+        maps=maps.concat(['-map','[a]']);
+        if(c.cfa)audioIn=['-ss',String(c.segIn),'-t',String(dur),'-i',c.cfa];}
       return ['-nostdin','-hide_banner','-v','info','-filter_threads','1',
         '-probesize','65536','-analyzeduration','0',
         '-threads','1','-lowres','3','-skip_frame','nokey',
-        '-ss',String(c.segIn),'-t',String(dur),'-i',c.fonte,
-        '-filter_complex',fc].concat(maps,['-f','null','-']);
+        '-ss',String(c.segIn),'-t',String(dur),'-i',c.fonte]
+        .concat(audioIn,['-filter_complex',fc],maps,['-f','null','-']);
     }
     function parseTurbo(buf,c){
       // offsets setpts: 10000=cabeca, 20000=cauda, 30000=meio; silencio/preto
@@ -361,21 +405,89 @@ function lerCompletoLocal(){
         freeze.push({start:cong,end:mov[mov.length-1].t});
       return {sil:sil,mov:mov,black:black,freeze:freeze};
     }
+
+    // v1.3.6 ORIGINAL sem proxy: seeks amostrados (1 frame 64x36 gray por
+    // amostra, diff calculado no JS - mesma escala do YAVG/tblend). Le so
+    // os GOPs das amostras, nao o arquivo inteiro do disco. Pontas densas
+    // (tremida inicio/fim), meio a cada ~1.5s (orbital/b-roll/preto/congelado).
+    // Audio: .cfa do Media Cache se houver; senao audio do original.
+    function temposAmostra(c){
+      var dur=Math.max(0.1,c.segOut-c.segIn),ts=[],passo=Math.max(1.5,dur/24),t;
+      [0,0.4,0.8,1.2].forEach(function(x){if(x<dur)ts.push(c.segIn+x);});
+      for(t=c.segIn+2;t<c.segOut-1.6;t+=passo)ts.push(t);
+      [1.2,0.8,0.4,0.1].forEach(function(x){if(dur-x>1.2)ts.push(c.segOut-x);});
+      ts.sort(function(a,b){return a-b;});
+      return ts.filter(function(x,i){return i===0||x-ts[i-1]>0.15;});
+    }
+    // com audio: 2 saidas nao cabem num pipe; video raw vai p/ stdout e o
+    // null do audio e descartado via segundo -f depois do map de video.
+    function argsAmostrado(c,ts,comAudio){
+      var args=['-nostdin','-hide_banner','-v','info','-filter_threads','1',
+        '-probesize','65536','-analyzeduration','0'];
+      ts.forEach(function(t){args.push('-threads','1','-lowres','3',
+        '-ss',String(t),'-t','0.1','-i',c.fonte);});
+      var fc=ts.map(function(t,i){return '['+i+':v]select=eq(n\\,0),'+
+        'scale=64:36:flags=fast_bilinear,format=gray,setsar=1,setpts=N[s'+i+']';}).join(';');
+      fc+=';'+ts.map(function(t,i){return '[s'+i+']';}).join('')+
+          'concat=n='+ts.length+':v=1:a=0[v]';
+      var saidas=['-map','[v]','-fps_mode','passthrough','-f','rawvideo','pipe:1'];
+      if(comAudio){var ai=ts.length,dur=Math.max(0.1,c.segOut-c.segIn);
+        args.push('-ss',String(c.segIn),'-t',String(dur),'-i',c.cfa||c.caminho);
+        fc+=';['+ai+':a]aresample=4000,pan=mono|c0=c0,silencedetect=noise=-25dB:d=0.5[a]';
+        saidas=saidas.concat(['-map','[a]','-f','null','-']);}
+      return args.concat(['-filter_complex',fc],saidas);
+    }
+    function parseAmostrado(bufBin,bufTxt,c,ts){
+      var sil=[],ini=null,m,re=/silence_(start|end): ([\d.]+)/g;
+      while((m=re.exec(bufTxt))){if(m[1]==='start')ini=parseFloat(m[2])+c.segIn;
+        else if(ini!==null){sil.push({start:ini,end:parseFloat(m[2])+c.segIn});ini=null;}}
+      var tam=64*36,n=Math.min(ts.length,Math.floor(bufBin.length/tam));
+      var mov=[],black=[],freeze=[],ant=null,cong=null,preto=null;
+      for(var i=0;i<n;i++){var fr=bufBin.slice(i*tam,(i+1)*tam),soma=0,dif=0,j;
+        for(j=0;j<tam;j++){soma+=fr[j];if(ant)dif+=Math.abs(fr[j]-ant[j]);}
+        var luma=soma/tam,y=ant?dif/tam:0;
+        mov.push({t:Math.round(ts[i]*100)/100,y:Math.round(y*10)/10});
+        if(luma<10){if(preto===null)preto=ts[i];}
+        else{if(preto!==null&&ts[i]-preto>=2)black.push({start:preto,end:ts[i]});preto=null;}
+        if(ant&&y<=0.5){if(cong===null)cong=ts[i-1];}
+        else{if(cong!==null&&ts[i]-cong>=2)freeze.push({start:cong,end:ts[i]});cong=null;}
+        ant=fr;}
+      if(preto!==null&&n&&ts[n-1]-preto>=2)black.push({start:preto,end:ts[n-1]});
+      if(cong!==null&&n&&ts[n-1]-cong>=2)freeze.push({start:cong,end:ts[n-1]});
+      return {sil:sil,mov:mov,black:black,freeze:freeze};
+    }
+    function rodarBin(args,cb){var p=cp.spawn('ffmpeg',args),partes=[],txt='';
+      p.stdout.on('data',function(d){partes.push(d);});
+      p.stderr.on('data',function(d){txt+=d;});
+      var fim=false;function done(cod){if(fim)return;fim=true;
+        cb(Buffer.concat(partes),txt,cod);}
+      p.on('close',done);p.on('error',function(){done(-1);});}
     function worker(){
       var c=fila.shift(); if(!c)return;
       var k=chaveTurbo(c);
       if(cache[k]){concluir(c,cache[k],true);return;}
       if(cache[chave(c)]){concluir(c,cache[chave(c)],true);return;} // analise v1.2 ja feita vale
-      rodar(argsTurbo(c,true),function(buf,cod){
-        var a=parseTurbo(buf,c);
-        function guarda(){cache[k]=a; if(++desdeSalvar>=25)salvarCache(); concluir(c,a,false);}
-        if(cod!==0&&!a.mov.length){ // sem audio ou codec estranho: so video
-          rodar(argsTurbo(c,false),function(b2){a=parseTurbo(b2,c);guarda();});
-        }else guarda();
-      });
+      function guarda(a){cache[k]=a; if(++desdeSalvar>=50)salvarCache(); concluir(c,a,false);}
+      if(c.ehProxy){
+        rodar(argsTurbo(c,true),function(buf,cod){
+          var a=parseTurbo(buf,c);
+          if(cod!==0&&!a.mov.length)
+            rodar(argsTurbo(c,false),function(b2){guarda(parseTurbo(b2,c));});
+          else guarda(a);
+        });
+      }else{
+        var ts=temposAmostra(c);
+        rodarBin(argsAmostrado(c,ts,true),function(bin,txt,cod){
+          var a=parseAmostrado(bin,txt,c,ts);
+          if(cod!==0&&!a.mov.length)
+            rodarBin(argsAmostrado(c,ts,false),function(b2,t2){
+              guarda(parseAmostrado(b2,t2,c,ts));});
+          else guarda(a);
+        });
+      }
     }
-    etapa('FLASH v1.3.4 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
-          ' | peaks: '+nPeaks+' | 1 passe keyframes, amostragem minima');
+    etapa('FLASH v1.3.6 '+lista.length+' unicos | '+nWorkers+' em paralelo | proxies: '+nProxy+
+          ' | cfa: '+nCfa+' | peaks: '+nPeaks+' | proxy=1 passe, original=seeks amostrados');
     for(var i=0;i<nWorkers;i++)worker();
   });
 }
