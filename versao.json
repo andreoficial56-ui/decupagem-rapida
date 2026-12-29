@@ -1,6 +1,6 @@
 {
-  "version": "1.3.8",
+  "version": "1.3.9",
   "zipUrl": "https://github.com/andreoficial56-ui/decupagem-rapida/archive/refs/heads/main.zip",
   "manifestUrl": "https://raw.githubusercontent.com/andreoficial56-ui/decupagem-rapida/main/versao.json",
-  "notas": "Decupagem Rapida 1.3.8 - leitura RADICAL sem abrir arquivo inteiro: video por seeks amostrados -noaccurate_seek 32x18 (cabeca densa/meio/cauda), audio -discard:v all silencedetect 4kHz, 8 workers (16 era thrash), proxy Premiere manda, pausa no mesmo botao, cache turbo6 (antigo vale). Objetivo leitura 30s."
+  "notas": "Decupagem Rapida 1.3.9 - botao DECUPAR habilitado SEMPRE, independente da leitura: no meio da leitura para de ler e corta com o ja-lido; sem leitura previa le e corta direto num clique so; nada lido ainda corta sozinho ao terminar. Pausa no mesmo botao e leitura seeks amostrados v1.3.8 mantidas."
 }

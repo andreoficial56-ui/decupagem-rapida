@@ -4,12 +4,15 @@ var ranges=[], idx=0, t0=0, rodando=false, LOTE=48, durAnterior=null;
 var WORKERS=16, META=300, OBJ_LEITURA=30, faseLeitura=false, progFeitos=0, progTotal=0, progUnidade='arquivos', cronoAtivo=false;
 // PAUSA (Andre 28/12): mesmo botao que inicia vira PAUSAR/CONTINUAR
 var processoAtual=null, pausado=false, pausaInicio=0, retomarProcesso=null, processosVivos=[];
+// v1.3.9 (Andre): DECUPAR habilitado SEMPRE, independente da leitura.
+// leituraAtual guarda o ja-lido p/ decupar na hora sem esperar terminar.
+var leituraAtual=null, decuparAoTerminar=false;
 function atualizarBotoes(){
   var bl=$('btnLer'), bd=$('decupar'); if(!bl||!bd)return;
   bl.textContent=processoAtual==='leitura'?(pausado?'CONTINUAR LEITURA':'PAUSAR LEITURA'):'2 - LER COMPLETA FLASH (objetivo 30s)';
   bd.textContent=processoAtual==='decupagem'?(pausado?'CONTINUAR DECUPAGEM':'PAUSAR DECUPAGEM'):'3 - DECUPAR AGORA';
   bl.disabled=(processoAtual==='decupagem');
-  bd.disabled=(processoAtual==='leitura')||(processoAtual!=='decupagem'&&!ranges.length);
+  bd.disabled=false; // DECUPAR sempre habilitado (Andre 29/12)
 }
 function alternarPausa(){
   if(!processoAtual)return;
@@ -132,7 +135,30 @@ function montarRanges(clipes,cache){
 }
 function decupar(){
   if(processoAtual==='decupagem'){alternarPausa();return;}
-  if(rodando||!ranges.length||processoAtual)return;
+  if(rodando)return;
+  if(processoAtual==='leitura'){
+    // DECUPAR AGORA no meio da leitura: para de ler e corta com o ja-lido.
+    var la=leituraAtual;
+    if(!la||!la.feitos){ // nada lido ainda: decupa sozinho ao terminar
+      decuparAoTerminar=true;
+      etapa('DECUPAR marcado: corta sozinho assim que a leitura terminar');
+      return;}
+    la.cancelada=true; decuparAoTerminar=false;
+    processosVivos.slice().forEach(function(r){r.cancelado=true; try{r.p.kill();}catch(e){}});
+    if(la.salvarCache)la.salvarCache();
+    var res=classificarCompleto(la.clipes,la.analise);
+    ranges=res.ranges; marcadores=res.marcadores;
+    processoAtual=null; pausado=false; retomarProcesso=null; leituraAtual=null;
+    etapa('leitura parada em '+la.feitos+'/'+la.total+' - DECUPANDO com o ja lido: '+ranges.length+' cortes');
+    cs.evalScript('drMarcadores('+JSON.stringify(JSON.stringify(marcadores))+')',function(){});
+    if(!ranges.length){etapa('nenhum corte no ja-lido ('+la.feitos+'/'+la.total+') - aperte 2 p/ ler o resto');atualizarBotoes();return;}
+  }else if(!ranges.length){
+    // DECUPAR sem leitura previa: le e corta direto, 1 clique so.
+    decuparAoTerminar=true;
+    etapa('DECUPAR direto: lendo e cortando em seguida, sem apertar mais nada');
+    lerCompletoLocal();
+    return;
+  }
   processoAtual='decupagem'; pausado=false; retomarProcesso=proximoLote; atualizarBotoes();
   rodando=true; idx=0; if(!t0)t0=Date.now(); cronoAtivo=true; faseLeitura=false;
   progFeitos=0; progTotal=ranges.length; progUnidade='cortes'; atualizarCrono();
@@ -223,12 +249,12 @@ function lerCompletoLocal(){
   if(processoAtual)return;
   processoAtual='leitura'; pausado=false; atualizarBotoes();
   iniciarCrono(0,'arquivos',true); // cronometro liga no clique, objetivo 0:30
-  etapa('FLASH v1.3.8: seeks amostrados no PROXY anexado (sem abrir inteiro) - objetivo 30s...');
+  etapa('FLASH v1.3.9: seeks amostrados no PROXY anexado (sem abrir inteiro) - objetivo 30s...');
   cs.evalScript('drClipes()',function(r){
-    var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();processoAtual=null;atualizarBotoes();return;}
+    var clipes;try{clipes=JSON.parse(r);}catch(e){etapa('erro clipes');pararCrono();processoAtual=null;decuparAoTerminar=false;atualizarBotoes();return;}
     var cp,fs,os,path;
     try{cp=require('child_process');fs=require('fs');os=require('os');path=require('path');}
-    catch(e){etapa('Node indisponivel no painel');pararCrono();processoAtual=null;atualizarBotoes();return;}
+    catch(e){etapa('Node indisponivel no painel');pararCrono();processoAtual=null;decuparAoTerminar=false;atualizarBotoes();return;}
     // duplicados fora por NOME: 550 clipes -> ~510 arquivos unicos.
     // TURBO: so analisa o trecho USADO na timeline (uniao in/out do arquivo),
     // nao o arquivo inteiro - seek direto no ffmpeg.
@@ -334,10 +360,11 @@ function lerCompletoLocal(){
     function chaveTurbo(c){return chave(c)+'|turbo6|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
     function chaveTurbo4(c){return chave(c)+'|turbo4|'+Math.round(c.segIn*10)+'-'+Math.round(c.segOut*10);}
     var analise={},feitos=0,deCache=0,fila=lista.slice(),tLeitura=t0;
+    leituraAtual={clipes:clipes,analise:analise,feitos:0,total:lista.length,cancelada:false,salvarCache:salvarCache};
     // paralelo MAXIMO: 2x threads logicas (teto 32), ffmpeg -threads 1 cada
     var nWorkers=WORKERS;
     try{nWorkers=Math.max(4,Math.min(8,os.cpus().length||8));}catch(e){} // v1.3.8: 8 workers (16 = thrash disco G15)
-    etapa('FLASH v1.3.8 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+(exemploProxy?' | ex: '+exemploProxy:''));
+    etapa('FLASH v1.3.9 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+(exemploProxy?' | ex: '+exemploProxy:''));
     function rodar(args,cb){var p=cp.spawn('ffmpeg',args),buf='';
       p.stderr.on('data',function(d){buf+=d;});p.stdout.on('data',function(d){buf+=d;});
       p.on('close',function(cod){cb(buf,cod);});p.on('error',function(){cb('',-1);});}
@@ -365,7 +392,9 @@ function lerCompletoLocal(){
       return {sil:sil,mov:mov,black:black,freeze:freeze};
     }
     function concluir(c,a,veioCache){
+      if(leituraAtual&&leituraAtual.cancelada)return; // DECUPAR interrompeu
       analise[c.nome]=a; feitos++; if(veioCache)deCache++;
+      if(leituraAtual)leituraAtual.feitos=feitos;
       progFeitos=feitos; if(feitos%10===0||feitos>=lista.length){$('video').textContent=c.nome; atualizarCrono();}
       if(feitos>=lista.length){
         salvarCache();
@@ -377,6 +406,8 @@ function lerCompletoLocal(){
           ' | cache: '+deCache+'/'+lista.length+' - aperte 3-DECUPAR');
         $('decupar').disabled=false;
         cs.evalScript('drMarcadores('+JSON.stringify(JSON.stringify(marcadores))+')',function(){});
+        leituraAtual=null; atualizarBotoes();
+        if(decuparAoTerminar){decuparAoTerminar=false; decupar();}
       }else worker();
     }
     // ===== v1.3 TURBO DE VERDADE (diagnostico G15 28/12: 71/510 em ~2:45,
@@ -599,7 +630,7 @@ function lerCompletoLocal(){
       return {sil:sil,mov:mov,black:black,freeze:freeze};
     }
     function worker(){
-      if(pausado)return;
+      if(pausado||(leituraAtual&&leituraAtual.cancelada))return;
       var c=fila.shift(); if(!c)return;
       var k=chaveTurbo(c);
       if(cache[k]){concluir(c,cache[k],true);return;}
@@ -619,7 +650,7 @@ function lerCompletoLocal(){
       });
     }
     retomarProcesso=function(){for(var i=0;i<nWorkers;i++)worker();};
-    etapa('FLASH v1.3.8 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+
+    etapa('FLASH v1.3.9 '+lista.length+' unicos | '+nWorkers+' paralelo | proxy Premiere: '+nProxyPremiere+
           ' | proxy total: '+nProxy+' | original: '+nOriginal+' | cfa: '+nCfa+' | seeks amostrados+audio discard');
     for(var i=0;i<nWorkers;i++)worker();
   });
