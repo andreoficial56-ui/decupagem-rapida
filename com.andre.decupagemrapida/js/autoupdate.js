@@ -9,7 +9,7 @@
 // (ex.: GitHub Releases). Sem URL configurada, o painel avisa e nao finge.
 // A URL fica salva em %APPDATA%\DecupagemRapida\update-config.json (sobrevive
 // as atualizacoes) e pode ser colada no campo do painel uma unica vez.
-var DR_VERSAO_FALLBACK = '1.3.6';
+var DR_VERSAO_FALLBACK = '1.3.7';
 var DR_UPDATE_URL_PADRAO = 'https://raw.githubusercontent.com/andreoficial56-ui/decupagem-rapida/main/versao.json'; // servidor fixo GitHub, endereco embutido invisivel
 var DR_EXT_PATH_OVERRIDE = null; // so p/ teste fora do Premiere
 var drAtualizando = false;

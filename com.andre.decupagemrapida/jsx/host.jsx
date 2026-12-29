@@ -34,9 +34,9 @@ function drClipes(){
   for(i=0;i<seq.videoTracks.numTracks;i++){t=seq.videoTracks[i];
     for(j=0;j<t.clips.numItems;j++){c=t.clips[j];
       var path=''; try{path=c.projectItem.getMediaPath();}catch(e){}
-      var proxy=''; // TURBO: proxy do Premiere p/ leitura leve, se existir
-      try{if(c.projectItem.hasProxy&&c.projectItem.hasProxy())proxy=c.projectItem.getProxyPath();}catch(e){}
-      if(!proxy){try{proxy=c.projectItem.getProxyPath()||'';}catch(e2){}}
+      var proxy=''; // proxy ANEXADO no Premiere: caminho oficial dele
+      try{proxy=c.projectItem.getProxyPath();}catch(e){}
+      if(!proxy||proxy===0||typeof proxy!=='string')proxy='';
       out.push({nome:c.name,trilha:i,inicio:c.start.seconds,fim:c.end.seconds,
         inP:c.inPoint.seconds,outP:c.outPoint.seconds,caminho:path,proxy:proxy});}}
   return JSON.stringify(out);
@@ -50,7 +50,6 @@ function drCortarLote(rangesJson){
   var grupos0=[seq.videoTracks,seq.audioTracks];
   for(var g0=0;g0<2;g0++)for(var i0=0;i0<grupos0[g0].numTracks;i0++){
     try{grupos0[g0][i0].setSyncLock(true);}catch(e){}
-    try{qe.project.getActiveSequence();}catch(e){}
   }
   app.enableQE();
   var qeSeq=qe.project.getActiveSequence();
@@ -67,6 +66,7 @@ function drCortarLote(rangesJson){
         var t=grupos[g][i];
         for(var j=t.clips.numItems-1;j>=0;j--){
           var c=t.clips[j];
+          if(c.end.seconds<=ini+0.02)break; // clipes ordenados: antes do range, para
           if(c.start.seconds>=ini-0.02 && c.end.seconds<=fim+0.02 && c.end.seconds>c.start.seconds){
             c.remove(true,true); removidos++;
           }
